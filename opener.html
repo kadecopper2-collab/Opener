@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Opener — a file inspection bench</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root{
+  --ink:#0F1720;
+  --panel:#172230;
+  --panel-2:#1D2A3A;
+  --line: rgba(232,228,218,0.10);
+  --line-strong: rgba(232,228,218,0.22);
+  --paper:#EDE9DE;
+  --paper-dim:#C9C4B4;
+  --brass:#C9973F;
+  --brass-bright:#E0B563;
+  --cyan:#6FBFB3;
+  --rust:#C4573A;
+  --text:#E8E4DA;
+  --text-dim:#93A0AC;
+  --font-display:'Space Grotesk', sans-serif;
+  --font-body:'Inter', sans-serif;
+  --font-mono:'JetBrains Mono', monospace;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0;
+  background:var(--ink);
+  color:var(--text);
+  font-family:var(--font-body);
+  -webkit-font-smoothing:antialiased;
+}
+.app{
+  display:flex;
+  flex-direction:column;
+  height:100vh;
+  min-height:560px;
+}
+
+/* ---------- Header ---------- */
+.header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:14px 20px;
+  border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg, var(--panel), var(--ink));
+  flex-shrink:0;
+  gap:16px;
+}
+.brand{
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+}
+.brand .mark{
+  font-family:var(--font-mono);
+  font-size:11px;
+  letter-spacing:0.18em;
+  color:var(--brass);
+  border:1px solid var(--brass);
+  padding:2px 6px;
+  border-radius:3px;
+}
+.brand h1{
+  font-family:var(--font-display);
+  font-weight:600;
+  font-size:19px;
+  margin:0;
+  letter-spacing:-0.01em;
+}
+.brand .tagline{
+  font-size:12px;
+  color:var(--text-dim);
+  font-family:var(--font-mono);
+  display:none;
+}
+@media(min-width:720px){ .brand .tagline{ display:inline; } }
+
+.add-btn{
+  font-family:var(--font-mono);
+  font-size:12px;
+  letter-spacing:0.04em;
+  color:var(--ink);
+  background:var(--brass);
+  border:none;
+  padding:9px 16px;
+  border-radius:4px;
+  cursor:pointer;
+  font-weight:600;
+  transition:background .15s ease, transform .1s ease;
+}
+.add-btn:hover{ background:var(--brass-bright); }
+.add-btn:active{ transform:translateY(1px); }
+.add-btn:focus-visible, button:focus-visible, [tabindex]:focus-visible{
+  outline:2px solid var(--cyan);
+  outline-offset:2px;
+}
+
+.menu-btn{
+  display:none;
+  align-items:center;
+  justify-content:center;
+  width:38px; height:38px;
+  flex-shrink:0;
+  background:none;
+  border:1px solid var(--line-strong);
+  border-radius:5px;
+  color:var(--text);
+  cursor:pointer;
+  font-family:var(--font-mono);
+  font-size:15px;
+}
+.menu-btn:hover{ border-color:var(--brass); color:var(--brass); }
+
+.backdrop{
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(6,10,15,0.6);
+  z-index:20;
+}
+.backdrop.show{ display:block; }
+
+/* ---------- Body layout ---------- */
+.body{
+  flex:1;
+  display:flex;
+  min-height:0;
+  position:relative;
+}
+
+/* ---------- Sidebar / specimen tray ---------- */
+.tray{
+  width:240px;
+  flex-shrink:0;
+  border-right:1px solid var(--line);
+  background:var(--panel);
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+}
+.tray-label{
+  font-family:var(--font-mono);
+  font-size:10px;
+  letter-spacing:0.16em;
+  color:var(--text-dim);
+  padding:14px 16px 8px;
+  text-transform:uppercase;
+}
+.tray-list{
+  flex:1;
+  overflow-y:auto;
+  padding:0 8px 12px;
+}
+.specimen{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:9px 8px;
+  border-radius:5px;
+  cursor:pointer;
+  border:1px solid transparent;
+  margin-bottom:4px;
+  position:relative;
+}
+.specimen:hover{ background:var(--panel-2); }
+.specimen.active{
+  background:var(--panel-2);
+  border-color:var(--line-strong);
+}
+.specimen.active::before{
+  content:'';
+  position:absolute;
+  left:-8px; top:8px; bottom:8px;
+  width:3px;
+  background:var(--brass);
+  border-radius:2px;
+}
+.specimen .badge{
+  font-family:var(--font-mono);
+  font-size:9px;
+  font-weight:600;
+  color:var(--ink);
+  background:var(--cyan);
+  padding:2px 5px;
+  border-radius:3px;
+  letter-spacing:0.03em;
+  flex-shrink:0;
+}
+.specimen .name{
+  font-size:12.5px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  flex:1;
+  min-width:0;
+}
+.specimen .rm{
+  opacity:0;
+  color:var(--text-dim);
+  background:none;
+  border:none;
+  cursor:pointer;
+  font-size:14px;
+  line-height:1;
+  padding:2px 4px;
+  flex-shrink:0;
+}
+.specimen:hover .rm{ opacity:1; }
+.specimen .rm:hover{ color:var(--rust); }
+.tray-empty{
+  padding:10px 16px;
+  font-size:12px;
+  color:var(--text-dim);
+  font-style:italic;
+}
+
+/* ---------- Viewer ---------- */
+.viewer-wrap{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
+  padding:18px;
+}
+.viewer-frame{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:8px;
+  overflow:hidden;
+  position:relative;
+}
+.viewer-frame::before, .viewer-frame::after,
+.corner-tl, .corner-br{
+  content:'';
+  position:absolute;
+  width:14px; height:14px;
+  border-color:var(--line-strong);
+  pointer-events:none;
+}
+.corner-tl{ top:8px; left:8px; border-top:1px solid var(--line-strong); border-left:1px solid var(--line-strong); }
+.corner-br{ bottom:8px; right:8px; border-bottom:1px solid var(--line-strong); border-right:1px solid var(--line-strong); }
+
+.meta-bar{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:12px 20px;
+  border-bottom:1px solid var(--line);
+  flex-shrink:0;
+  flex-wrap:wrap;
+}
+.meta-bar .fname{
+  font-family:var(--font-mono);
+  font-size:13px;
+  color:var(--text);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  max-width:40%;
+}
+.meta-bar .pill{
+  font-family:var(--font-mono);
+  font-size:10px;
+  color:var(--text-dim);
+  border:1px solid var(--line-strong);
+  padding:3px 8px;
+  border-radius:20px;
+  letter-spacing:0.03em;
+  white-space:nowrap;
+}
+.meta-bar .spacer{ flex:1; }
+.meta-bar .dl{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--cyan);
+  text-decoration:none;
+  border:1px solid var(--cyan);
+  padding:5px 10px;
+  border-radius:4px;
+  white-space:nowrap;
+}
+.meta-bar .dl:hover{ background:rgba(111,191,179,0.12); }
+
+.viewer-content{
+  flex:1;
+  overflow:auto;
+  min-height:0;
+  position:relative;
+}
+
+/* Empty / drop state */
+.dropzone{
+  flex:1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:40px;
+}
+.dropzone-inner{
+  text-align:center;
+  border:1.5px dashed var(--line-strong);
+  border-radius:10px;
+  padding:48px 56px;
+  max-width:420px;
+  transition:border-color .15s ease, background .15s ease;
+}
+.dropzone-inner.drag-over{
+  border-color:var(--brass);
+  background:rgba(201,151,63,0.06);
+}
+.dropzone-inner .glyph{
+  font-family:var(--font-display);
+  font-size:34px;
+  color:var(--paper-dim);
+  margin-bottom:10px;
+}
+.dropzone-inner h2{
+  font-family:var(--font-display);
+  font-size:17px;
+  font-weight:600;
+  margin:0 0 8px;
+}
+.dropzone-inner p{
+  font-size:13px;
+  color:var(--text-dim);
+  line-height:1.5;
+  margin:0 0 18px;
+}
+.dropzone-inner .browse{
+  font-family:var(--font-mono);
+  font-size:12px;
+  color:var(--ink);
+  background:var(--paper);
+  border:none;
+  padding:9px 18px;
+  border-radius:4px;
+  cursor:pointer;
+  font-weight:600;
+}
+.dropzone-inner .browse:hover{ background:#fff; }
+
+/* generic content paddings */
+.pad{ padding:20px; }
+
+/* Media renderers */
+.media-stage{
+  height:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:
+    linear-gradient(45deg, #10161d 25%, transparent 25%),
+    linear-gradient(-45deg, #10161d 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #10161d 75%),
+    linear-gradient(-45deg, transparent 75%, #10161d 75%);
+  background-size:20px 20px;
+  background-position:0 0, 0 10px, 10px -10px, -10px 0px;
+  background-color: #0B1017;
+}
+.media-stage img{ max-width:100%; max-height:100%; object-fit:contain; }
+.media-stage video, .media-stage audio{ max-width:90%; }
+.media-stage.audio-stage{ flex-direction:column; gap:16px; background:var(--panel-2); }
+.media-stage .audio-glyph{ font-size:44px; color:var(--paper-dim); }
+
+/* Text / code viewer */
+.text-view{
+  margin:0;
+  padding:20px;
+  font-family:var(--font-mono);
+  font-size:12.5px;
+  line-height:1.65;
+  color:var(--paper);
+  white-space:pre-wrap;
+  word-break:break-word;
+  background:#12181F;
+  min-height:100%;
+}
+.md-view{
+  padding:26px 32px;
+  background:var(--paper);
+  color:#20241f;
+  min-height:100%;
+  font-family:var(--font-body);
+  line-height:1.6;
+}
+.md-view h1,.md-view h2,.md-view h3{ font-family:var(--font-display); }
+.md-view pre{ background:#0F1720; color:var(--paper); padding:12px; border-radius:6px; overflow:auto; }
+.md-view code{ font-family:var(--font-mono); }
+.md-view a{ color:#8a5a20; }
+
+/* PDF */
+.pdf-frame{ width:100%; height:100%; border:none; background:#525659; }
+
+/* Table (csv / xlsx) */
+.table-wrap{ padding:0; height:100%; overflow:auto; background:var(--paper); }
+table.data-table{
+  border-collapse:collapse;
+  font-family:var(--font-mono);
+  font-size:12px;
+  width:100%;
+  color:#20241f;
+}
+table.data-table th{
+  background:#DCD6C4;
+  text-align:left;
+  padding:7px 10px;
+  border:1px solid #C9C4B0;
+  position:sticky; top:0;
+  font-weight:600;
+  white-space:nowrap;
+}
+table.data-table td{
+  padding:6px 10px;
+  border:1px solid #DBD6C6;
+  white-space:nowrap;
+}
+table.data-table tr:nth-child(even){ background:#F3F0E6; }
+
+.sheet-tabs{
+  display:flex; gap:4px; padding:8px 12px 0; background:var(--paper); border-bottom:1px solid #C9C4B0; flex-wrap:wrap;
+}
+.sheet-tab{
+  font-family:var(--font-mono); font-size:11px; padding:6px 12px; background:#E2DDCF; border:1px solid #C9C4B0; border-bottom:none;
+  border-radius:4px 4px 0 0; cursor:pointer; color:#4b4636;
+}
+.sheet-tab.active{ background:var(--paper); font-weight:600; color:#20241f; }
+
+/* Zip listing */
+.zip-list{ padding:8px; }
+.zip-entry{
+  display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:5px; cursor:pointer; font-size:13px;
+}
+.zip-entry:hover{ background:var(--panel-2); }
+.zip-entry .z-icon{ font-family:var(--font-mono); font-size:10px; color:var(--cyan); width:34px; flex-shrink:0; }
+.zip-entry .z-name{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.zip-entry .z-size{ font-family:var(--font-mono); font-size:11px; color:var(--text-dim); }
+.zip-back{
+  display:flex; align-items:center; gap:8px; padding:10px 16px; font-family:var(--font-mono); font-size:11px; color:var(--brass);
+  cursor:pointer; border-bottom:1px solid var(--line);
+}
+.zip-back:hover{ color:var(--brass-bright); }
+
+/* Unsupported / fallback */
+.fallback{
+  height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:40px; text-align:center;
+}
+.fallback .glyph{ font-family:var(--font-mono); font-size:12px; color:var(--rust); border:1px solid var(--rust); padding:3px 8px; border-radius:3px; letter-spacing:0.1em; }
+.fallback p{ color:var(--text-dim); font-size:13px; max-width:340px; line-height:1.5; margin:0; }
+.hexdump{
+  font-family:var(--font-mono); font-size:11px; color:var(--text-dim); background:#0F1720; padding:14px 16px;
+  border:1px solid var(--line); border-radius:6px; max-width:560px; overflow-x:auto; text-align:left; line-height:1.6;
+}
+
+/* ---------- Action buttons in meta bar ---------- */
+.meta-bar .action{
+  font-family:var(--font-mono);
+  font-size:11px;
+  letter-spacing:0.02em;
+  color:var(--text);
+  background:var(--panel-2);
+  border:1px solid var(--line-strong);
+  padding:6px 11px;
+  border-radius:4px;
+  cursor:pointer;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+.meta-bar .action:hover{ border-color:var(--brass); color:var(--brass-bright); }
+.meta-bar .action.primary{ background:var(--brass); color:var(--ink); border-color:var(--brass); font-weight:600; }
+.meta-bar .action.primary:hover{ background:var(--brass-bright); color:var(--ink); }
+.meta-bar .action:disabled{ opacity:0.5; cursor:default; }
+.meta-bar .action .dot{
+  width:6px; height:6px; border-radius:50%; background:var(--cyan); flex-shrink:0;
+}
+
+.split-view{ display:flex; flex-direction:column; height:100%; min-height:0; }
+.split-view .code-pane{ flex:1 1 55%; min-height:0; overflow:auto; }
+.split-view .result-pane{ flex:1 1 45%; min-height:0; overflow:auto; border-top:1px solid var(--line); background:#10161D; }
+
+.review-panel{ padding:16px 18px; font-size:12.5px; line-height:1.55; }
+.review-summary{ color:var(--paper); margin:0 0 14px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.finding{
+  border:1px solid var(--line-strong);
+  border-left-width:3px;
+  border-radius:5px;
+  padding:9px 12px;
+  margin-bottom:8px;
+  background:var(--panel);
+}
+.finding .f-head{ display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+.finding .f-tag{
+  font-family:var(--font-mono); font-size:9px; letter-spacing:0.08em; font-weight:700;
+  padding:2px 6px; border-radius:3px; text-transform:uppercase;
+}
+.finding.bug{ border-left-color:var(--rust); }
+.finding.bug .f-tag{ background:rgba(196,87,58,0.18); color:#e28a72; }
+.finding.security{ border-left-color:var(--rust); }
+.finding.security .f-tag{ background:rgba(196,87,58,0.25); color:#e28a72; }
+.finding.style{ border-left-color:var(--brass); }
+.finding.style .f-tag{ background:rgba(201,151,63,0.18); color:var(--brass-bright); }
+.finding.suggestion{ border-left-color:var(--cyan); }
+.finding.suggestion .f-tag{ background:rgba(111,191,179,0.16); color:var(--cyan); }
+.finding .f-title{ font-weight:600; color:var(--text); font-size:12.5px; }
+.finding .f-line{ font-family:var(--font-mono); font-size:10px; color:var(--text-dim); margin-left:auto; }
+.finding .f-detail{ color:var(--text-dim); font-size:12px; }
+.review-loading, .console-loading{
+  display:flex; align-items:center; gap:10px; padding:20px; color:var(--text-dim); font-size:12.5px; font-family:var(--font-mono);
+}
+.spinner{
+  width:14px; height:14px; border-radius:50%; border:2px solid var(--line-strong); border-top-color:var(--brass);
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{ to{ transform:rotate(360deg); } }
+
+.console-panel{ padding:12px 16px; font-family:var(--font-mono); font-size:12px; }
+.console-line{ padding:4px 0; border-bottom:1px solid var(--line); display:flex; gap:8px; }
+.console-line .c-kind{ flex-shrink:0; width:44px; font-size:9px; letter-spacing:0.06em; text-transform:uppercase; padding-top:2px; }
+.console-line.log .c-kind{ color:var(--text-dim); }
+.console-line.warn .c-kind{ color:var(--brass); }
+.console-line.error .c-kind{ color:var(--rust); }
+.console-line .c-msg{ white-space:pre-wrap; word-break:break-word; color:var(--paper); flex:1; }
+.console-empty{ padding:16px; color:var(--text-dim); font-size:12px; font-style:italic; }
+.preview-frame{ width:100%; height:100%; border:none; background:#fff; }
+
+/* ---------- Mobile ---------- */
+@media(max-width:720px){
+  .header{ padding:10px 12px; gap:8px; }
+  .brand h1{ font-size:15px; }
+  .brand .mark{ font-size:9px; padding:1px 4px; }
+  .add-btn{ padding:9px 12px; font-size:11px; }
+  .menu-btn{ display:inline-flex; }
+
+  .tray{
+    position:fixed;
+    top:0; bottom:0; left:0;
+    width:78vw;
+    max-width:300px;
+    z-index:21;
+    transform:translateX(-100%);
+    transition:transform .2s ease;
+    box-shadow:2px 0 24px rgba(0,0,0,0.4);
+  }
+  .tray.open{ transform:translateX(0); }
+  .tray-label{ padding-top:60px; }
+
+  .viewer-wrap{ padding:8px; }
+  .viewer-frame{ border-radius:6px; }
+  .corner-tl, .corner-br{ display:none; }
+  .meta-bar{ padding:10px 12px; gap:8px; }
+  .meta-bar .fname{ max-width:100%; flex:1 1 100%; order:1; }
+  .meta-bar .spacer{ display:none; }
+  .meta-bar .dl{ order:5; }
+  .dropzone{ padding:16px; }
+  .dropzone-inner{ padding:32px 22px; }
+  table.data-table th, table.data-table td{ padding:6px 8px; font-size:11.5px; }
+  .text-view{ font-size:11.5px; padding:14px; }
+  .md-view{ padding:18px 16px; }
+  .split-view .code-pane{ flex-basis:50%; }
+  .split-view .result-pane{ flex-basis:50%; }
+}
+
+/* scrollbars */
+::-webkit-scrollbar{ width:9px; height:9px; }
+::-webkit-scrollbar-track{ background:transparent; }
+::-webkit-scrollbar-thumb{ background:var(--line-strong); border-radius:5px; }
+
+.hidden{ display:none !important; }
+
+@media(prefers-reduced-motion: reduce){
+  *{ transition:none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <div class="header">
+    <div class="brand">
+      <span class="mark">OPENER</span>
+      <h1>File Inspection Bench</h1>
+      <span class="tagline">// drop anything, see it instantly</span>
+    </div>
+    <button class="menu-btn" id="menuBtn" aria-label="Toggle file tray">☰</button>
+    <button class="add-btn" id="addBtn">+ Add files</button>
+    <input type="file" id="fileInput" multiple class="hidden" />
+  </div>
+
+  <div class="body">
+    <div class="backdrop" id="backdrop"></div>
+    <div class="tray" id="tray">
+      <div class="tray-label">Specimen tray</div>
+      <div class="tray-list" id="trayList">
+        <div class="tray-empty" id="trayEmpty">No files loaded yet.</div>
+      </div>
+    </div>
+
+    <div class="viewer-wrap">
+      <div class="viewer-frame" id="viewerFrame">
+        <div class="corner-tl"></div>
+        <div class="corner-br"></div>
+        <div id="viewerBody" style="flex:1;display:flex;flex-direction:column;min-height:0;">
+          <div class="dropzone" id="dropzone">
+            <div class="dropzone-inner" id="dropzoneInner">
+              <div class="glyph">⌗</div>
+              <h2>Nothing on the bench</h2>
+              <p>Drag files here — docs, images, video, audio, code, spreadsheets, zip archives — or browse to add one.</p>
+              <button class="browse" id="browseBtn">Browse files</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.1/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+(function(){
+  const fileInput = document.getElementById('fileInput');
+  const addBtn = document.getElementById('addBtn');
+  const browseBtn = document.getElementById('browseBtn');
+  const trayList = document.getElementById('trayList');
+  const trayEmpty = document.getElementById('trayEmpty');
+  const viewerBody = document.getElementById('viewerBody');
+  const dropzone = document.getElementById('dropzone');
+  const viewerFrame = document.getElementById('viewerFrame');
+
+  let files = []; // {id, file, name, ext, size, kind}
+  let activeId = null;
+  let idCounter = 0;
+
+  function humanSize(bytes){
+    if(bytes === 0) return '0 B';
+    const units = ['B','KB','MB','GB'];
+    let i = 0; let n = bytes;
+    while(n >= 1024 && i < units.length-1){ n/=1024; i++; }
+    return (n < 10 && i>0 ? n.toFixed(1) : Math.round(n)) + ' ' + units[i];
+  }
+
+  function extOf(name){
+    const m = name.match(/\.([a-z0-9]+)$/i);
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  const CODE_EXT = ['js','jsx','ts','tsx','py','java','c','cpp','h','hpp','cs','go','rb','rs','php','swift','kt','sh','bash','yml','yaml','sql','xml','vue','r','scala','pl','lua','dart'];
+  const TEXT_EXT = ['txt','log','ini','cfg','conf','env'];
+
+  function classify(name, mime){
+    const ext = extOf(name);
+    if(mime && mime.startsWith('image/')) return 'image';
+    if(mime && mime.startsWith('video/')) return 'video';
+    if(mime && mime.startsWith('audio/')) return 'audio';
+    if(ext === 'pdf' || mime === 'application/pdf') return 'pdf';
+    if(ext === 'md' || ext === 'markdown') return 'markdown';
+    if(ext === 'csv' || ext === 'tsv') return 'csv';
+    if(ext === 'json') return 'json';
+    if(ext === 'docx') return 'docx';
+    if(ext === 'xlsx' || ext === 'xls') return 'xlsx';
+    if(ext === 'zip') return 'zip';
+    if(ext === 'html' || ext === 'htm') return 'code';
+    if(ext === 'css') return 'code';
+    if(CODE_EXT.includes(ext)) return 'code';
+    if(TEXT_EXT.includes(ext) || (mime && mime.startsWith('text/'))) return 'text';
+    return 'unknown';
+  }
+
+  function badgeFor(kind, ext){
+    const map = {
+      image:'IMG', video:'VID', audio:'AUD', pdf:'PDF', markdown:'MD',
+      csv:'TBL', json:'JSN', docx:'DOC', xlsx:'XLS', zip:'ZIP', code:'COD', text:'TXT', unknown: (ext||'BIN').slice(0,3).toUpperCase()
+    };
+    return map[kind] || 'BIN';
+  }
+
+  function addFiles(fileListLike){
+    const arr = Array.from(fileListLike);
+    if(arr.length === 0) return;
+    arr.forEach(f=>{
+      const id = 'f'+(idCounter++);
+      const ext = extOf(f.name);
+      const kind = classify(f.name, f.type);
+      files.push({ id, file: f, name: f.name, ext, size: f.size, kind });
+    });
+    renderTray();
+    selectFile(files[files.length-1].id);
+  }
+
+  function removeFile(id){
+    files = files.filter(f=>f.id !== id);
+    if(activeId === id){
+      activeId = files.length ? files[files.length-1].id : null;
+    }
+    renderTray();
+    if(activeId){ renderViewer(getFile(activeId)); }
+    else { showEmpty(); }
+  }
+
+  function getFile(id){ return files.find(f=>f.id===id); }
+
+  function renderTray(){
+    trayList.innerHTML = '';
+    if(files.length === 0){
+      trayList.appendChild(trayEmpty);
+      return;
+    }
+    files.forEach(f=>{
+      const el = document.createElement('div');
+      el.className = 'specimen' + (f.id === activeId ? ' active' : '');
+      el.tabIndex = 0;
+      el.innerHTML = `
+        <span class="badge">${badgeFor(f.kind, f.ext)}</span>
+        <span class="name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+        <button class="rm" aria-label="Remove ${escapeHtml(f.name)}">×</button>
+      `;
+      el.addEventListener('click', (e)=>{
+        if(e.target.classList.contains('rm')) return;
+        selectFile(f.id);
+      });
+      el.querySelector('.rm').addEventListener('click', (e)=>{
+        e.stopPropagation();
+        removeFile(f.id);
+      });
+      trayList.appendChild(el);
+    });
+  }
+
+  function selectFile(id){
+    activeId = id;
+    renderTray();
+    renderViewer(getFile(id));
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function showEmpty(){
+    viewerBody.innerHTML = `
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-inner" id="dropzoneInner">
+          <div class="glyph">⌗</div>
+          <h2>Nothing on the bench</h2>
+          <p>Drag files here — docs, images, video, audio, code, spreadsheets, zip archives — or browse to add one.</p>
+          <button class="browse" id="browseBtn2">Browse files</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('browseBtn2').addEventListener('click', ()=>fileInput.click());
+    setupDropzone(document.getElementById('dropzoneInner'));
+  }
+
+  function metaBar(f, extraPillsHtml, downloadUrl, actionsHtml){
+    return `
+      <div class="meta-bar">
+        <span class="fname">${escapeHtml(f.name)}</span>
+        <span class="pill">${(f.ext||'?').toUpperCase()}</span>
+        <span class="pill">${humanSize(f.size)}</span>
+        ${extraPillsHtml||''}
+        <span class="spacer"></span>
+        ${actionsHtml||''}
+        <a class="dl" href="${downloadUrl}" download="${escapeHtml(f.name)}">Download</a>
+      </div>
+    `;
+  }
+
+  const RUNNABLE_EXT = ['js','html','htm'];
+
+  function actionsFor(f){
+    let html = '';
+    if(f.kind === 'code' || f.kind === 'text' || f.kind === 'json' || f.kind === 'markdown'){
+      html += `<button class="action" id="reviewBtn"><span class="dot"></span>Review</button>`;
+    }
+    if(f.kind === 'code' && f.ext === 'js'){
+      html += `<button class="action primary" id="runBtn">▶ Run &amp; test</button>`;
+    }
+    if(f.kind === 'code' && (f.ext === 'html' || f.ext === 'htm')){
+      html += `<button class="action primary" id="previewBtn">◧ Preview</button>`;
+    }
+    return html;
+  }
+
+  async function renderViewer(f){
+    if(!f) { showEmpty(); return; }
+    const url = URL.createObjectURL(f.file);
+    let bodyHtml = '';
+
+    if(f.kind === 'image'){
+      viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content"><div class="media-stage"><img src="${url}" alt="${escapeHtml(f.name)}"/></div></div>`;
+      return;
+    }
+    if(f.kind === 'video'){
+      viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content"><div class="media-stage"><video src="${url}" controls autoplay muted></video></div></div>`;
+      return;
+    }
+    if(f.kind === 'audio'){
+      viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content"><div class="media-stage audio-stage"><div class="audio-glyph">♫</div><audio src="${url}" controls></audio></div></div>`;
+      return;
+    }
+    if(f.kind === 'pdf'){
+      viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content"><embed class="pdf-frame" src="${url}" type="application/pdf"/></div>`;
+      return;
+    }
+    if(f.kind === 'markdown'){
+      const text = await f.file.text();
+      const html = (typeof marked !== 'undefined') ? marked.parse(text) : escapeHtml(text);
+      viewerBody.innerHTML = metaBar(f,'',url,actionsFor(f)) + `<div class="viewer-content" id="mainContent"><div class="md-view">${html}</div></div>`;
+      if(window.hljs){ viewerBody.querySelectorAll('pre code').forEach(b=>hljs.highlightElement(b)); }
+      wireActions(f, text);
+      return;
+    }
+    if(f.kind === 'json'){
+      const text = await f.file.text();
+      let pretty = text;
+      try{ pretty = JSON.stringify(JSON.parse(text), null, 2); }catch(e){}
+      viewerBody.innerHTML = metaBar(f,'',url,actionsFor(f)) + `<div class="viewer-content" id="mainContent"><pre class="text-view"><code class="language-json">${escapeHtml(pretty)}</code></pre></div>`;
+      if(window.hljs){ viewerBody.querySelectorAll('code').forEach(b=>hljs.highlightElement(b)); }
+      wireActions(f, pretty);
+      return;
+    }
+    if(f.kind === 'code' || f.kind === 'text'){
+      const text = await f.file.text();
+      viewerBody.innerHTML = metaBar(f,'',url,actionsFor(f)) + `<div class="viewer-content" id="mainContent"><pre class="text-view"><code>${escapeHtml(text)}</code></pre></div>`;
+      if(window.hljs){ viewerBody.querySelectorAll('code').forEach(b=>hljs.highlightElement(b)); }
+      wireActions(f, text);
+      return;
+    }
+    if(f.kind === 'csv'){
+      viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content"><div class="table-wrap" id="tableWrap">Parsing…</div></div>`;
+      const text = await f.file.text();
+      const delim = f.ext === 'tsv' ? '\t' : undefined;
+      const parsed = Papa.parse(text.trim(), { delimiter: delim, skipEmptyLines:true });
+      renderTable(parsed.data);
+      return;
+    }
+    if(f.kind === 'xlsx'){
+      viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content"><div id="xlsxWrap">Reading workbook…</div></div>`;
+      const buf = await f.file.arrayBuffer();
+      try{
+        const wb = XLSX.read(buf, { type:'array' });
+        renderWorkbook(wb);
+      }catch(e){
+        document.getElementById('xlsxWrap').innerHTML = `<div class="fallback"><span class="glyph">UNREADABLE</span><p>Couldn't parse this workbook: ${escapeHtml(e.message)}</p></div>`;
+      }
+      return;
+    }
+    if(f.kind === 'docx'){
+      viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content"><div class="md-view" id="docxWrap">Converting document…</div></div>`;
+      const buf = await f.file.arrayBuffer();
+      try{
+        const result = await mammoth.convertToHtml({ arrayBuffer: buf });
+        document.getElementById('docxWrap').innerHTML = result.value || '<p><em>Empty document.</em></p>';
+      }catch(e){
+        document.getElementById('docxWrap').innerHTML = `<p><em>Couldn't render this document: ${escapeHtml(e.message)}</em></p>`;
+      }
+      return;
+    }
+    if(f.kind === 'zip'){
+      viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content" id="zipRoot">Reading archive…</div>`;
+      try{
+        const buf = await f.file.arrayBuffer();
+        const zip = await JSZip.loadAsync(buf);
+        renderZip(zip, f.name);
+      }catch(e){
+        document.getElementById('zipRoot').innerHTML = `<div class="fallback"><span class="glyph">UNREADABLE</span><p>Couldn't open this archive: ${escapeHtml(e.message)}</p></div>`;
+      }
+      return;
+    }
+
+    // unknown / fallback: show hex preview
+    viewerBody.innerHTML = metaBar(f,'',url) + `<div class="viewer-content"><div class="fallback"><span class="glyph">NO PREVIEW</span><p>This file type isn't recognized for inline preview. You can still download it.</p><div class="hexdump" id="hexdump">Reading bytes…</div></div></div>`;
+    const slice = await f.file.slice(0, 256).arrayBuffer();
+    document.getElementById('hexdump').innerText = hexDump(new Uint8Array(slice));
+  }
+
+  function hexDump(bytes){
+    let out = '';
+    for(let i=0;i<bytes.length;i+=16){
+      const chunk = bytes.slice(i, i+16);
+      const hex = Array.from(chunk).map(b=>b.toString(16).padStart(2,'0')).join(' ');
+      const ascii = Array.from(chunk).map(b=> (b>=32 && b<127) ? String.fromCharCode(b) : '.').join('');
+      out += i.toString(16).padStart(6,'0') + '  ' + hex.padEnd(47,' ') + '  ' + ascii + '\n';
+    }
+    return out || '(empty file)';
+  }
+
+  function renderTable(rows){
+    const wrap = document.getElementById('tableWrap');
+    if(!wrap) return;
+    if(!rows || rows.length===0){ wrap.innerHTML = '<div class="fallback"><p>No rows found.</p></div>'; return; }
+    const header = rows[0];
+    const body = rows.slice(1);
+    let html = '<table class="data-table"><thead><tr>' + header.map(h=>`<th>${escapeHtml(h)}</th>`).join('') + '</tr></thead><tbody>';
+    body.forEach(r=>{
+      html += '<tr>' + header.map((_,i)=>`<td>${escapeHtml(r[i] ?? '')}</td>`).join('') + '</tr>';
+    });
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+  }
+
+  function renderWorkbook(wb){
+    const wrap = document.getElementById('xlsxWrap');
+    const names = wb.SheetNames;
+    let activeSheet = names[0];
+    function draw(){
+      const ws = wb.Sheets[activeSheet];
+      const data = XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
+      let tabsHtml = '<div class="sheet-tabs">' + names.map(n=>`<div class="sheet-tab${n===activeSheet?' active':''}" data-name="${escapeHtml(n)}">${escapeHtml(n)}</div>`).join('') + '</div>';
+      let tableHtml = '<div class="table-wrap">';
+      if(data.length===0){ tableHtml += '<div class="fallback"><p>This sheet is empty.</p></div>'; }
+      else{
+        const header = data[0];
+        tableHtml += '<table class="data-table"><thead><tr>' + header.map(h=>`<th>${escapeHtml(h)}</th>`).join('') + '</tr></thead><tbody>';
+        data.slice(1).forEach(r=>{
+          tableHtml += '<tr>' + header.map((_,i)=>`<td>${escapeHtml(r[i] ?? '')}</td>`).join('') + '</tr>';
+        });
+        tableHtml += '</tbody></table>';
+      }
+      tableHtml += '</div>';
+      wrap.innerHTML = tabsHtml + tableHtml;
+      wrap.querySelectorAll('.sheet-tab').forEach(t=>{
+        t.addEventListener('click', ()=>{ activeSheet = t.dataset.name; draw(); });
+      });
+    }
+    draw();
+  }
+
+  function renderZip(zip, archiveName){
+    const root = document.getElementById('zipRoot');
+    let currentPath = '';
+
+    function listAt(path){
+      const entries = [];
+      zip.forEach((relPath, entry)=>{
+        if(entry.dir) return;
+        let rel = relPath;
+        if(path){
+          if(!rel.startsWith(path)) return;
+          rel = rel.slice(path.length);
+        }
+        if(rel.indexOf('/') !== -1 && rel.split('/')[0] === '') return;
+        const parts = rel.split('/');
+        if(parts.length === 1 && parts[0] !== ''){
+          entries.push({ type:'file', name: parts[0], full: relPath, entry });
+        } else if(parts.length > 1){
+          const folder = parts[0];
+          if(!entries.find(e=>e.type==='folder' && e.name===folder)){
+            entries.push({ type:'folder', name: folder, full: path+folder+'/' });
+          }
+        }
+      });
+      entries.sort((a,b)=> a.type===b.type ? a.name.localeCompare(b.name) : (a.type==='folder'?-1:1));
+      return entries;
+    }
+
+    function drawList(path){
+      currentPath = path;
+      const entries = listAt(path);
+      let html = '';
+      if(path){
+        html += `<div class="zip-back" id="zipBack">← ${escapeHtml(archiveName)} / ${escapeHtml(path)}</div>`;
+      }
+      html += '<div class="zip-list">';
+      if(entries.length === 0){ html += '<div class="fallback"><p>This folder is empty.</p></div>'; }
+      entries.forEach(e=>{
+        html += `<div class="zip-entry" data-type="${e.type}" data-full="${escapeHtml(e.full)}">
+          <span class="z-icon">${e.type==='folder' ? 'DIR' : extOf(e.name).toUpperCase().slice(0,3)||'FILE'}</span>
+          <span class="z-name">${escapeHtml(e.name)}</span>
+          <span class="z-size">${e.type==='file' && e.entry._data ? humanSize(e.entry._data.uncompressedSize||0) : ''}</span>
+        </div>`;
+      });
+      html += '</div>';
+      root.innerHTML = html;
+      const back = document.getElementById('zipBack');
+      if(back){ back.addEventListener('click', ()=>{
+        const parts = path.split('/').filter(Boolean);
+        parts.pop();
+        drawList(parts.length ? parts.join('/')+'/' : '');
+      }); }
+      root.querySelectorAll('.zip-entry').forEach(el=>{
+        el.addEventListener('click', async ()=>{
+          if(el.dataset.type === 'folder'){ drawList(el.dataset.full); return; }
+          await previewZipEntry(zip, el.dataset.full, archiveName, path);
+        });
+      });
+    }
+    drawList('');
+  }
+
+  async function previewZipEntry(zip, fullPath, archiveName, backPath){
+    const root = document.getElementById('zipRoot');
+    const entry = zip.file(fullPath);
+    if(!entry){ return; }
+    const ext = extOf(fullPath);
+    const nameOnly = fullPath.split('/').pop();
+    root.innerHTML = `<div class="zip-back" id="zipBackEntry">← ${escapeHtml(archiveName)} / ${escapeHtml(backPath)}</div><div id="zipEntryBody" class="viewer-content" style="height:calc(100% - 41px)">Loading…</div>`;
+    document.getElementById('zipBackEntry').addEventListener('click', ()=>renderZip(zip, archiveName));
+    const body = document.getElementById('zipEntryBody');
+    const kind = classify(nameOnly, '');
+
+    try{
+      if(kind==='image'){
+        const blob = await entry.async('blob');
+        const url = URL.createObjectURL(blob);
+        body.innerHTML = `<div class="media-stage"><img src="${url}"/></div>`;
+      } else if(['code','text','json','markdown','csv'].includes(kind)){
+        const text = await entry.async('text');
+        if(kind==='json'){
+          let pretty = text; try{ pretty = JSON.stringify(JSON.parse(text), null, 2); }catch(e){}
+          body.innerHTML = `<pre class="text-view"><code class="language-json">${escapeHtml(pretty)}</code></pre>`;
+        } else if(kind==='markdown'){
+          body.innerHTML = `<div class="md-view">${typeof marked!=='undefined' ? marked.parse(text) : escapeHtml(text)}</div>`;
+        } else {
+          body.innerHTML = `<pre class="text-view"><code>${escapeHtml(text)}</code></pre>`;
+        }
+        if(window.hljs){ body.querySelectorAll('code').forEach(b=>hljs.highlightElement(b)); }
+      } else {
+        body.innerHTML = `<div class="fallback"><span class="glyph">NO PREVIEW</span><p>Can't preview this entry inline. Extract the archive to open it directly.</p></div>`;
+      }
+    }catch(e){
+      body.innerHTML = `<div class="fallback"><span class="glyph">ERROR</span><p>${escapeHtml(e.message)}</p></div>`;
+    }
+  }
+
+  function wireActions(f, text){
+    const reviewBtn = document.getElementById('reviewBtn');
+    if(reviewBtn){ reviewBtn.addEventListener('click', ()=>runReview(f, text, reviewBtn)); }
+    const runBtn = document.getElementById('runBtn');
+    if(runBtn){ runBtn.addEventListener('click', ()=>runJsCode(f, text, runBtn)); }
+    const previewBtn = document.getElementById('previewBtn');
+    if(previewBtn){ previewBtn.addEventListener('click', ()=>togglePreview(f, text, previewBtn)); }
+  }
+
+  function splitPanes(){
+    const main = document.getElementById('mainContent');
+    if(!main) return null;
+    if(main.classList.contains('split-view')) return main.querySelector('.result-pane');
+    const existingHtml = main.innerHTML;
+    main.classList.add('split-view');
+    main.innerHTML = `<div class="code-pane">${existingHtml}</div><div class="result-pane" id="resultPane"></div>`;
+    return document.getElementById('resultPane');
+  }
+
+  async function runReview(f, text, btn){
+    const pane = splitPanes();
+    if(!pane) return;
+    btn.disabled = true;
+    pane.innerHTML = `<div class="review-loading"><span class="spinner"></span> Reading through ${escapeHtml(f.name)}…</div>`;
+
+    const prompt = `You are a meticulous senior code reviewer. Review the following file named "${f.name}".
+Respond with ONLY valid JSON (no markdown fences, no commentary outside the JSON) matching exactly this shape:
+{"summary": "1-3 sentence overall assessment", "findings": [{"severity": "bug|security|style|suggestion", "title": "short title", "detail": "1-2 sentence explanation", "line": <line number or null>}]}
+Include at most 8 of the most important findings. If the file has no real issues, return an empty findings array and say so in the summary.
+
+FILE CONTENT:
+\`\`\`
+${text.slice(0, 12000)}
+\`\`\``;
+
+    try{
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-6",
+          max_tokens: 1500,
+          messages: [{ role: "user", content: prompt }]
+        })
+      });
+      const data = await response.json();
+      const raw = (data.content || []).map(b => b.text || '').join('\n').trim();
+      const clean = raw.replace(/^```json\s*|^```\s*|```$/g, '').trim();
+      let parsed;
+      try{ parsed = JSON.parse(clean); }
+      catch(e){ throw new Error('Could not parse the review response.'); }
+      renderReview(pane, parsed);
+    }catch(e){
+      pane.innerHTML = `<div class="fallback"><span class="glyph">REVIEW FAILED</span><p>${escapeHtml(e.message || 'Something went wrong reaching the reviewer.')}</p></div>`;
+    }finally{
+      btn.disabled = false;
+    }
+  }
+
+  function renderReview(pane, parsed){
+    const findings = Array.isArray(parsed.findings) ? parsed.findings : [];
+    let html = `<div class="review-panel">`;
+    html += `<p class="review-summary">${escapeHtml(parsed.summary || 'Review complete.')}</p>`;
+    if(findings.length === 0){
+      html += `<div class="console-empty">No notable issues flagged.</div>`;
+    } else {
+      findings.forEach(fnd=>{
+        const sev = ['bug','security','style','suggestion'].includes(fnd.severity) ? fnd.severity : 'suggestion';
+        html += `<div class="finding ${sev}">
+          <div class="f-head">
+            <span class="f-tag">${sev}</span>
+            <span class="f-title">${escapeHtml(fnd.title || '')}</span>
+            ${fnd.line ? `<span class="f-line">line ${escapeHtml(String(fnd.line))}</span>` : ''}
+          </div>
+          <div class="f-detail">${escapeHtml(fnd.detail || '')}</div>
+        </div>`;
+      });
+    }
+    html += `</div>`;
+    pane.innerHTML = html;
+  }
+
+  function runJsCode(f, code, btn){
+    const pane = splitPanes();
+    if(!pane) return;
+    pane.innerHTML = `<div class="console-loading"><span class="spinner"></span> Running ${escapeHtml(f.name)}…</div>`;
+
+    const runId = 'run_' + Date.now();
+    const sandboxDoc = `
+      <script>
+        const send = (kind, args) => {
+          try{
+            const msg = args.map(a=>{
+              if(a instanceof Error) return a.stack || a.message;
+              if(typeof a === 'object') { try{ return JSON.stringify(a, null, 2); }catch(e){ return String(a); } }
+              return String(a);
+            }).join(' ');
+            parent.postMessage({ __opener: true, runId: '${runId}', kind, msg }, '*');
+          }catch(e){}
+        };
+        ['log','warn','error','info'].forEach(k=>{
+          const orig = console[k];
+          console[k] = function(...args){ send(k==='info'?'log':k, args); orig && orig.apply(console, args); };
+        });
+        window.onerror = function(msg, src, line, col, err){ send('error', [(err&&err.stack) || (msg+' (line '+line+')')]); };
+        try{
+          ${code}
+        }catch(e){
+          send('error', [e]);
+        }
+        parent.postMessage({ __opener:true, runId:'${runId}', done:true }, '*');
+      <\/script>
+    `;
+    const iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    iframe.sandbox = 'allow-scripts';
+    document.body.appendChild(iframe);
+
+    const lines = [];
+    let finished = false;
+    function draw(){
+      if(lines.length === 0){
+        pane.innerHTML = `<div class="console-empty">No console output.</div>`;
+        return;
+      }
+      pane.innerHTML = `<div class="console-panel">` + lines.map(l=>
+        `<div class="console-line ${l.kind}"><span class="c-kind">${l.kind}</span><span class="c-msg">${escapeHtml(l.msg)}</span></div>`
+      ).join('') + `</div>`;
+    }
+    function onMsg(e){
+      const d = e.data;
+      if(!d || !d.__opener || d.runId !== runId) return;
+      if(d.done){
+        finished = true;
+        window.removeEventListener('message', onMsg);
+        setTimeout(()=>{ iframe.remove(); }, 50);
+        draw();
+        return;
+      }
+      lines.push({ kind: d.kind, msg: d.msg });
+      draw();
+    }
+    window.addEventListener('message', onMsg);
+    iframe.srcdoc = sandboxDoc;
+
+    setTimeout(()=>{
+      if(!finished){
+        window.removeEventListener('message', onMsg);
+        if(lines.length === 0){ pane.innerHTML = `<div class="console-empty">No console output.</div>`; }
+        iframe.remove();
+      }
+    }, 4000);
+  }
+
+  function togglePreview(f, code, btn){
+    const main = document.getElementById('mainContent');
+    if(!main) return;
+    const showingPreview = btn.dataset.mode === 'preview';
+    if(showingPreview){
+      main.innerHTML = `<pre class="text-view"><code>${escapeHtml(code)}</code></pre>`;
+      if(window.hljs){ main.querySelectorAll('code').forEach(b=>hljs.highlightElement(b)); }
+      btn.textContent = '◧ Preview';
+      btn.dataset.mode = 'source';
+    } else {
+      main.innerHTML = `<iframe class="preview-frame" sandbox="allow-scripts" srcdoc="${escapeHtml(code)}"></iframe>`;
+      btn.textContent = '{ } Source';
+      btn.dataset.mode = 'preview';
+    }
+  }
+
+  function setupDropzone(inner){
+    if(!inner) return;
+    const stopEvt = (e)=>{ e.preventDefault(); e.stopPropagation(); };
+    ['dragenter','dragover'].forEach(evt=>{
+      inner.addEventListener(evt, (e)=>{ stopEvt(e); inner.classList.add('drag-over'); });
+    });
+    ['dragleave','drop'].forEach(evt=>{
+      inner.addEventListener(evt, (e)=>{ stopEvt(e); inner.classList.remove('drag-over'); });
+    });
+    inner.addEventListener('drop', (e)=>{
+      if(e.dataTransfer.files && e.dataTransfer.files.length){
+        addFiles(e.dataTransfer.files);
+      }
+    });
+  }
+
+  // whole-window drag/drop convenience
+  ['dragenter','dragover','drop'].forEach(evt=>{
+    window.addEventListener(evt, (e)=>{ e.preventDefault(); });
+  });
+
+  addBtn.addEventListener('click', ()=>fileInput.click());
+  browseBtn.addEventListener('click', ()=>fileInput.click());
+  fileInput.addEventListener('change', (e)=>{
+    addFiles(e.target.files);
+    fileInput.value = '';
+  });
+
+  setupDropzone(document.getElementById('dropzoneInner'));
+
+  // ---- Mobile tray drawer ----
+  const tray = document.getElementById('tray');
+  const menuBtn = document.getElementById('menuBtn');
+  const backdrop = document.getElementById('backdrop');
+  function openTray(){ tray.classList.add('open'); backdrop.classList.add('show'); }
+  function closeTray(){ tray.classList.remove('open'); backdrop.classList.remove('show'); }
+  menuBtn.addEventListener('click', ()=>{
+    tray.classList.contains('open') ? closeTray() : openTray();
+  });
+  backdrop.addEventListener('click', closeTray);
+  const isMobile = ()=> window.innerWidth <= 720;
+
+  const _origSelectFile = selectFile;
+  selectFile = function(id){
+    _origSelectFile(id);
+    if(isMobile()) closeTray();
+  };
+})();
+</script>
+</body>
+</html>
